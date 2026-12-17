@@ -1,245 +1,159 @@
 
 import * as THREE from 'three';
-import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-import { getTerrainHeight } from './world.js';
 
 export class Player {
   constructor(scene) {
-    this.scene = scene;
-    this.position = new THREE.Vector3(0, 0, 42);
     this.group = new THREE.Group();
+    scene.add(this.group);
 
-    this.scene.add(this.group);
+    this.parts = {};
 
-    this.mixer = null;
-    this.walkAction = null;
-    this.idleAction = null;
-    this.currentAction = null;
+    const mat = (color, roughness = 0.85) =>
+      new THREE.MeshStandardMaterial({ color, roughness });
 
-    this.loaded = false;
-    this.grounded = true;
+    const skin = mat(0xc98f68);
+    const white = mat(0xf1f0e9);
+    const black = mat(0x171717);
+    const shoeMat = mat(0x242424);
+    const camo = [
+      mat(0x46513b), mat(0x6b7049),
+      mat(0x343c30), mat(0x8a805e)
+    ];
+
+    const makePart = (name, geometry, material, parent, x, y, z) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = name;
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      this.parts[name] = mesh;
+      return mesh;
+    };
+
+    const sphere = (name, parent, x, y, z, sx, sy, sz, material) =>
+      makePart(name,
+        new THREE.SphereGeometry(1, 20, 16),
+        material, parent, x, y, z
+      ).scale.set(sx, sy, sz);
+
+    const cylinder = (name, parent, x, y, z, rt, rb, h, material) =>
+      makePart(name,
+        new THREE.CylinderGeometry(rt, rb, h, 16),
+        material, parent, x, y, z
+      );
+
+    // BODY
+    sphere('body', this.group, 0, 1.48, 0, 0.29, 0.39, 0.17, skin);
+
+    // WHITE TANK TOP
+    sphere('shirt', this.group, 0, 1.55, 0, 0.32, 0.30, 0.19, white);
+
+    // NECK
+    cylinder('neck', this.group, 0, 1.91, 0, 0.09, 0.09, 0.15, skin);
+
+    // HEAD
+    sphere('head', this.group, 0, 2.13, 0, 0.19, 0.24, 0.18, skin);
+
+    // EARS
+    sphere('earL', this.group, -0.19, 2.13, 0, 0.045, 0.07, 0.045, skin);
+    sphere('earR', this.group, 0.19, 2.13, 0, 0.045, 0.07, 0.045, skin);
+
+    // BACKWARDS BLACK CAP
+    sphere('cap', this.group, 0, 2.32, 0, 0.21, 0.09, 0.20, black);
+    const brim = makePart(
+      'capBrim',
+      new THREE.BoxGeometry(0.28, 0.025, 0.12),
+      black, this.group, 0, 2.29, 0.19
+    );
+    brim.rotation.x = -0.12;
+
+    // LEGS
+    this.parts.legL = new THREE.Group();
+    this.parts.legR = new THREE.Group();
+
+    this.parts.legL.position.set(-0.13, 1.13, 0);
+    this.parts.legR.position.set(0.13, 1.13, 0);
+
+    this.group.add(this.parts.legL, this.parts.legR);
+
+    for (const [name, leg] of [
+      ['left', this.parts.legL],
+      ['right', this.parts.legR]
+    ]) {
+      const color = camo;
+
+      cylinder(name + 'Thigh', leg, 0, -0.22, 0, 0.105, 0.12, 0.42, color[0]);
+      cylinder(name + 'Shorts', leg, 0, 0.08, 0, 0.13, 0.13, 0.22, color[1]);
+      cylinder(name + 'Shin', leg, 0, -0.59, 0, 0.075, 0.09, 0.42, skin);
+      sphere(name + 'Knee', leg, 0, -0.43, 0, 0.08, 0.08, 0.08, skin);
+      sphere(name + 'Shoe', leg, 0, -0.83, 0.075, 0.12, 0.07, 0.19, shoeMat);
+    }
+
+    // ARMS
+    this.parts.armL = new THREE.Group();
+    this.parts.armR = new THREE.Group();
+
+    this.parts.armL.position.set(-0.34, 1.73, 0);
+    this.parts.armR.position.set(0.34, 1.73, 0);
+
+    this.group.add(this.parts.armL, this.parts.armR);
+
+    for (const [name, arm] of [
+      ['left', this.parts.armL],
+      ['right', this.parts.armR]
+    ]) {
+      cylinder(name + 'UpperArm', arm, 0, -0.18, 0, 0.085, 0.105, 0.36, skin);
+      sphere(name + 'Elbow', arm, 0, -0.37, 0, 0.075, 0.075, 0.075, skin);
+      cylinder(name + 'Forearm', arm, 0, -0.53, 0, 0.055, 0.075, 0.30, skin);
+      sphere(name + 'Hand', arm, 0, -0.72, 0, 0.065, 0.08, 0.06, skin);
+    }
+
+    // Simple eyes
+    sphere('eyeL', this.group, -0.075, 2.16, 0.158, 0.018, 0.025, 0.012, black);
+    sphere('eyeR', this.group, 0.075, 2.16, 0.158, 0.018, 0.025, 0.012, black);
+
+    this.group.position.set(0, 0, 0);
+
+    this.walkTime = 0;
     this.velocityY = 0;
-    this.jumpWasDown = false;
-
-    this.loadCharacter();
+    this.onGround = true;
+    this.speed = 4;
   }
 
-  async loadCharacter() {
-    const loader = new FBXLoader();
+  update(dt, forward, side, yaw, sprint = false, jump = false, crouch = false) {
+    this.group.rotation.y = yaw;
 
-    try {
-      console.log('Loading character...');
+    const moving = Math.abs(forward) + Math.abs(side) > 0.01;
+    const speed = sprint ? 7 : 4;
 
-      // Load character model
-      const model = await loader.loadAsync(
-        './assets/Ch06_nonPBR.fbx'
-      );
+    this.walkTime += moving ? dt * speed * 2.5 : 0;
 
-      model.traverse(obj => {
-        if (obj.isMesh) {
-          obj.castShadow = true;
-          obj.receiveShadow = true;
+    const swing = moving ? Math.sin(this.walkTime) * 0.65 : 0;
 
-          if (obj.material) {
-            const materials = Array.isArray(obj.material)
-              ? obj.material
-              : [obj.material];
+    this.parts.legL.rotation.x = swing;
+    this.parts.legR.rotation.x = -swing;
 
-            materials.forEach(mat => {
-              mat.needsUpdate = true;
-            });
-          }
-        }
-      });
+    this.parts.armL.rotation.x = -swing * 0.65;
+    this.parts.armR.rotation.x = swing * 0.65;
 
-      // Normalize character height
-      const bounds = new THREE.Box3().setFromObject(model);
-      const size = new THREE.Vector3();
-      bounds.getSize(size);
+    this.parts.body.rotation.x = crouch ? 0.18 : 0;
+    this.parts.head.rotation.x = crouch ? -0.12 : 0;
 
-      const scale = 1.8 / Math.max(size.y, 0.001);
-      model.scale.setScalar(scale);
-      model.position.y = -bounds.min.y * scale;
-
-      this.group.add(model);
-
-      // Create animation mixer
-      this.mixer = new THREE.AnimationMixer(model);
-
-      // Load walking animation
-      const walkFBX = await loader.loadAsync(
-        './assets/Walking.fbx'
-      );
-
-      if (!walkFBX.animations.length) {
-        throw new Error('Walking.fbx contains no animation clips');
-      }
-
-      const clip = walkFBX.animations[0].clone();
-
-      // Match Mixamo bone prefixes
-      const skeletons = [];
-
-      model.traverse(obj => {
-        if (obj.isSkinnedMesh && obj.skeleton) {
-          skeletons.push(...obj.skeleton.bones);
-        }
-      });
-
-      const hips = skeletons.find(b =>
-        b.name.endsWith(':Hips') || b.name === 'Hips'
-      );
-
-      const targetPrefix = hips?.name.includes(':')
-        ? hips.name.split(':')[0] + ':'
-        : '';
-
-      clip.tracks.forEach(track => {
-        if (targetPrefix) {
-          track.name = track.name.replace(
-            /mixamorig\d*:/g,
-            targetPrefix
-          );
-        }
-      });
-
-      this.walkAction = this.mixer.clipAction(clip);
-      this.walkAction.setLoop(
-        THREE.LoopRepeat,
-        Infinity
-      );
-
-      // Use embedded idle animation if available
-      const idleClip = model.animations.find(a =>
-        a.name.toLowerCase().includes('idle')
-      );
-
-      if (idleClip) {
-        this.idleAction = this.mixer.clipAction(idleClip);
-        this.idleAction.setLoop(THREE.LoopRepeat, Infinity);
-        this.play('idle');
-      } else {
-        this.play('walk');
-        this.walkAction.paused = true;
-      }
-
-      this.loaded = true;
-
-      console.log('Character loaded successfully!');
-      console.log('Available model animations:',
-        model.animations.map(a => a.name)
-      );
-
-    } catch (error) {
-      console.error('Character loading failed:', error);
-    }
-  }
-
-  play(name) {
-    let next;
-
-    if (name === 'idle' && this.idleAction) {
-      next = this.idleAction;
-    } else {
-      next = this.walkAction;
+    if (jump && this.onGround) {
+      this.velocityY = 6;
+      this.onGround = false;
     }
 
-    if (!next || next === this.currentAction) return;
+    this.velocityY -= 16 * dt;
+    this.group.position.y += this.velocityY * dt;
 
-    next.reset();
-    next.enabled = true;
-    next.paused = false;
-    next.setEffectiveWeight(1);
-    next.fadeIn(0.2);
-    next.play();
-
-    if (this.currentAction) {
-      this.currentAction.fadeOut(0.2);
+    if (this.group.position.y <= 0) {
+      this.group.position.y = 0;
+      this.velocityY = 0;
+      this.onGround = true;
     }
 
-    this.currentAction = next;
-  }
-
-  update(dt, forward, side, yaw, sprint, jump, crouch) {
-    const input = new THREE.Vector2(side, forward);
-
-    if (input.lengthSq() > 1) input.normalize();
-
-    const moving = input.lengthSq() > 0.001;
-
-    const direction = new THREE.Vector3(
-      input.x * Math.cos(yaw) + input.y * Math.sin(yaw),
-      0,
-      input.x * Math.sin(yaw) - input.y * Math.cos(yaw)
-    );
-
-    const speed = crouch ? 2 : sprint ? 8 : 4.5;
-
-    this.position.addScaledVector(direction, speed * dt);
-
-    this.position.x = THREE.MathUtils.clamp(
-      this.position.x, -145, 145
-    );
-
-    this.position.z = THREE.MathUtils.clamp(
-      this.position.z, -205, 205
-    );
-
-    const ground = getTerrainHeight(
-      this.position.x,
-      this.position.z
-    );
-
-    // Jump physics
-    if (jump && !this.jumpWasDown && this.grounded && !crouch) {
-      this.velocityY = 7.5;
-      this.grounded = false;
-    }
-
-    this.jumpWasDown = jump;
-
-    if (!this.grounded) {
-      this.velocityY -= 19 * dt;
-      this.position.y += this.velocityY * dt;
-
-      if (this.position.y <= ground) {
-        this.position.y = ground;
-        this.velocityY = 0;
-        this.grounded = true;
-      }
-    } else {
-      this.position.y = ground;
-    }
-
-    if (moving) {
-      this.group.rotation.y = Math.atan2(
-        direction.x,
-        direction.z
-      );
-    }
-
-    this.group.position.copy(this.position);
-
-    if (this.loaded) {
-      if (!this.grounded) {
-        // No jump clip has been supplied yet.
-        if (this.walkAction) this.walkAction.paused = true;
-      } else if (moving) {
-        this.play('walk');
-
-        if (this.walkAction) {
-          this.walkAction.paused = false;
-          this.walkAction.timeScale = sprint ? 1.5 : crouch ? 0.65 : 1;
-        }
-      } else {
-        if (this.idleAction) {
-          this.play('idle');
-        } else if (this.walkAction) {
-          this.walkAction.paused = true;
-        }
-      }
-
-      this.mixer.update(dt);
-    }
+    return speed;
   }
 }
