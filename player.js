@@ -1,109 +1,162 @@
 
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { getTerrainHeight } from './world.js';
 
 export class Player {
   constructor(scene) {
     this.scene = scene;
     this.position = new THREE.Vector3(0, 0, 42);
-    this.velocityY = 0;
-    this.grounded = true;
-    this.crouching = false;
-    this.loaded = false;
-
     this.group = new THREE.Group();
-    scene.add(this.group);
+
+    this.scene.add(this.group);
 
     this.mixer = null;
-    this.actions = {};
+    this.walkAction = null;
+    this.idleAction = null;
     this.currentAction = null;
+
+    this.loaded = false;
+    this.grounded = true;
+    this.velocityY = 0;
+    this.jumpWasDown = false;
 
     this.loadCharacter();
   }
 
   async loadCharacter() {
-    const loader = new GLTFLoader();
+    const loader = new FBXLoader();
 
     try {
-      const gltf = await loader.loadAsync('./assets/player.glb');
+      console.log('Loading character...');
 
-      const model = gltf.scene;
+      // Load character model
+      const model = await loader.loadAsync(
+        './assets/Ch06_nonPBR.fbx'
+      );
 
-      // Normalize character height to approximately 1.8 meters
-      const bounds = new THREE.Box3().setFromObject(model);
-      const size = new THREE.Vector3();
-      bounds.getSize(size);
+      model.traverse(obj => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
 
-      const scale = 1.8 / Math.max(size.y, 0.01);
-      model.scale.setScalar(scale);
+          if (obj.material) {
+            const materials = Array.isArray(obj.material)
+              ? obj.material
+              : [obj.material];
 
-      model.position.y = -bounds.min.y * scale;
-
-      model.traverse(object => {
-        if (object.isMesh) {
-          object.castShadow = true;
-          object.receiveShadow = true;
-          if (object.material) {
-            object.material.needsUpdate = true;
+            materials.forEach(mat => {
+              mat.needsUpdate = true;
+            });
           }
         }
       });
 
+      // Normalize character height
+      const bounds = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      bounds.getSize(size);
+
+      const scale = 1.8 / Math.max(size.y, 0.001);
+      model.scale.setScalar(scale);
+      model.position.y = -bounds.min.y * scale;
+
       this.group.add(model);
 
+      // Create animation mixer
       this.mixer = new THREE.AnimationMixer(model);
 
-      const clips = gltf.animations;
-
-      const find = (...names) => clips.find(clip =>
-        names.some(name =>
-          clip.name.toLowerCase().includes(name.toLowerCase())
-        )
+      // Load walking animation
+      const walkFBX = await loader.loadAsync(
+        './assets/Walking.fbx'
       );
 
-      const animations = {
-        idle: find('idle', 'standing'),
-        walk: find('walk', 'walking'),
-        run: find('run', 'running'),
-        sprint: find('sprint'),
-        jump: find('jump'),
-        crouch: find('crouch', 'crouching'),
-        crouchWalk: find('crouch walk', 'crouch_walk')
-      };
+      if (!walkFBX.animations.length) {
+        throw new Error('Walking.fbx contains no animation clips');
+      }
 
-      for (const [name, clip] of Object.entries(animations)) {
-        if (clip) {
-          this.actions[name] = this.mixer.clipAction(clip);
+      const clip = walkFBX.animations[0].clone();
+
+      // Match Mixamo bone prefixes
+      const skeletons = [];
+
+      model.traverse(obj => {
+        if (obj.isSkinnedMesh && obj.skeleton) {
+          skeletons.push(...obj.skeleton.bones);
         }
+      });
+
+      const hips = skeletons.find(b =>
+        b.name.endsWith(':Hips') || b.name === 'Hips'
+      );
+
+      const targetPrefix = hips?.name.includes(':')
+        ? hips.name.split(':')[0] + ':'
+        : '';
+
+      clip.tracks.forEach(track => {
+        if (targetPrefix) {
+          track.name = track.name.replace(
+            /mixamorig\d*:/g,
+            targetPrefix
+          );
+        }
+      });
+
+      this.walkAction = this.mixer.clipAction(clip);
+      this.walkAction.setLoop(
+        THREE.LoopRepeat,
+        Infinity
+      );
+
+      // Use embedded idle animation if available
+      const idleClip = model.animations.find(a =>
+        a.name.toLowerCase().includes('idle')
+      );
+
+      if (idleClip) {
+        this.idleAction = this.mixer.clipAction(idleClip);
+        this.idleAction.setLoop(THREE.LoopRepeat, Infinity);
+        this.play('idle');
+      } else {
+        this.play('walk');
+        this.walkAction.paused = true;
       }
 
       this.loaded = true;
-      this.play('idle');
 
-      console.log('Character loaded:', clips.map(c => c.name));
+      console.log('Character loaded successfully!');
+      console.log('Available model animations:',
+        model.animations.map(a => a.name)
+      );
 
     } catch (error) {
-      console.error('Cannot load player.glb:', error);
+      console.error('Character loading failed:', error);
     }
   }
 
   play(name) {
-    const next = this.actions[name] || this.actions.idle;
+    let next;
+
+    if (name === 'idle' && this.idleAction) {
+      next = this.idleAction;
+    } else {
+      next = this.walkAction;
+    }
 
     if (!next || next === this.currentAction) return;
 
     next.reset();
     next.enabled = true;
-    next.setEffectiveTimeScale(1);
+    next.paused = false;
     next.setEffectiveWeight(1);
     next.fadeIn(0.2);
+    next.play();
 
     if (this.currentAction) {
       this.currentAction.fadeOut(0.2);
     }
 
-    next.play();
     this.currentAction = next;
   }
 
@@ -114,15 +167,13 @@ export class Player {
 
     const moving = input.lengthSq() > 0.001;
 
-    this.crouching = crouch;
-
-    let speed = crouch ? 2.2 : sprint ? 8.5 : 4.5;
-
     const direction = new THREE.Vector3(
       input.x * Math.cos(yaw) + input.y * Math.sin(yaw),
       0,
       input.x * Math.sin(yaw) - input.y * Math.cos(yaw)
     );
+
+    const speed = crouch ? 2 : sprint ? 8 : 4.5;
 
     this.position.addScaledVector(direction, speed * dt);
 
@@ -140,10 +191,12 @@ export class Player {
     );
 
     // Jump physics
-    if (jump && this.grounded && !crouch) {
+    if (jump && !this.jumpWasDown && this.grounded && !crouch) {
       this.velocityY = 7.5;
       this.grounded = false;
     }
+
+    this.jumpWasDown = jump;
 
     if (!this.grounded) {
       this.velocityY -= 19 * dt;
@@ -167,20 +220,23 @@ export class Player {
 
     this.group.position.copy(this.position);
 
-    // Animation state machine
     if (this.loaded) {
       if (!this.grounded) {
-        this.play('jump');
-      } else if (crouch && moving) {
-        this.play('crouchWalk');
-      } else if (crouch) {
-        this.play('crouch');
-      } else if (moving && sprint) {
-        this.play('sprint');
+        // No jump clip has been supplied yet.
+        if (this.walkAction) this.walkAction.paused = true;
       } else if (moving) {
         this.play('walk');
+
+        if (this.walkAction) {
+          this.walkAction.paused = false;
+          this.walkAction.timeScale = sprint ? 1.5 : crouch ? 0.65 : 1;
+        }
       } else {
-        this.play('idle');
+        if (this.idleAction) {
+          this.play('idle');
+        } else if (this.walkAction) {
+          this.walkAction.paused = true;
+        }
       }
 
       this.mixer.update(dt);
