@@ -1,28 +1,55 @@
+
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Vice City World — 3D Open World Prototype</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Vice City World</title>
+
   <link rel="stylesheet" href="./style.css">
+
   <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-      }
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
     }
+  }
   </script>
 </head>
+
 <body>
-  <div id="loading"><div class="loader"></div><strong>VICE CITY WORLD</strong><span>Building the island...</span></div>
-  <div id="hud">
-    <div class="brand">VICE CITY <b>WORLD</b><small>OPEN-WORLD PROTOTYPE</small></div>
-    <div class="mission">FREE ROAM <span>•</span> EXPLORE THE ISLAND</div>
-    <div class="help">WASD move&nbsp; · &nbsp;SHIFT sprint&nbsp; · &nbsp;MOUSE look&nbsp; · &nbsp;ESC release mouse</div>
+
+  <div id="loading">
+    <div class="loader"></div>
+    <strong>VICE CITY WORLD</strong>
+    <span>Building the island...</span>
   </div>
+
+  <div id="hud">
+    <div class="brand">
+      VICE CITY <b>WORLD</b>
+      <small>OPEN-WORLD PROTOTYPE</small>
+    </div>
+
+    <div class="mission">
+      FREE ROAM <span>•</span> EXPLORE THE ISLAND
+    </div>
+
+    <div class="help">
+      WASD move · SHIFT sprint · MOUSE look · ESC release mouse
+    </div>
+  </div>
+
   <div id="crosshair"></div>
-  <div id="toast">Click the world to capture your mouse</div>
-  <script type="module" src="./src/main.js"></script>
+
+  <div id="toast">
+    Click the world to capture your mouse
+  </div>
+
+  <!-- FIXED MAIN SCRIPT PATH -->
+  <script type="module" src="./main.js"></script>
+
 </body>
 </html>
