@@ -15,6 +15,9 @@ function heightAt(x,z) {
   const southRise = 5*Math.exp(-(((x+5)/60)**2 + ((z-135)/40)**2));
   const rolling = 1.5*Math.sin(x*.055)*Math.cos(z*.045) + 0.8*Math.sin(z*.11+x*.04);
   return Math.max(0, inland*7 + northWestMountain + centralHill + southRise + rolling);
+  // Export terrain height for player grounding
+export function getTerrainHeight(x, z) {
+    return heightAt(x, z);
 }
 function makeRoad(scene, points, width=7) {
   const curve = new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(p[0],heightAt(p[0],p[1])+0.18,p[1])));
