@@ -1,14 +1,34 @@
 
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-  <title>Vice City World</title>
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  >
 
+  <meta
+    name="description"
+    content="Vice City - A 3D open world game"
+  >
+
+  <meta name="theme-color" content="#101820">
+
+  <title>Vice City - Open World</title>
+
+  <!-- FAVICON -->
+  <link
+    rel="icon"
+    href="./favicon.ico"
+    type="image/x-icon"
+  >
+
+  <!-- MAIN STYLESHEET -->
   <link rel="stylesheet" href="./style.css">
 
+  <!-- THREE.JS IMPORT MAP -->
   <script type="importmap">
   {
     "imports": {
@@ -18,37 +38,83 @@
   }
   </script>
 </head>
-<link rel="icon" href="./favicon.ico" type="image/x-icon">
+
 <body>
 
+  <!-- GAME LOADING SCREEN -->
   <div id="loading">
-    <div class="loader"></div>
-    <strong>VICE CITY WORLD</strong>
-    <span>Building the island...</span>
+    <div class="loading-content">
+      <h1>VICE CITY</h1>
+      <p>LOADING WORLD...</p>
+      <div class="loading-bar">
+        <div class="loading-progress"></div>
+      </div>
+    </div>
   </div>
 
+  <!-- GAME CANVAS -->
+  <div id="game-container"></div>
+
+  <!-- HUD -->
   <div id="hud">
-    <div class="brand">
-      VICE CITY <b>WORLD</b>
-      <small>OPEN-WORLD PROTOTYPE</small>
+
+    <!-- TOP LEFT -->
+    <div id="hud-top-left">
+      <div class="game-logo">
+        <span>VICE</span>
+        <span>CITY</span>
+      </div>
+
+      <div class="player-info">
+        <div class="stat">
+          <span>HEALTH</span>
+          <div class="stat-bar">
+            <div class="health-fill"></div>
+          </div>
+        </div>
+
+        <div class="stat">
+          <span>STAMINA</span>
+          <div class="stat-bar">
+            <div class="stamina-fill"></div>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <div class="mission">
-      FREE ROAM <span>•</span> EXPLORE THE ISLAND
+    <!-- TOP RIGHT -->
+    <div id="hud-top-right">
+      <div id="clock">12:00</div>
+      <div id="money">$ 2500</div>
+      <div id="wanted-level">☆ ☆ ☆ ☆ ☆</div>
     </div>
 
-    <div class="help">
-      WASD move · SHIFT sprint · MOUSE look · ESC release mouse
+    <!-- BOTTOM LEFT -->
+    <div id="hud-bottom-left">
+      <div id="location-name">VICE CITY</div>
     </div>
+
+    <!-- BOTTOM RIGHT -->
+    <div id="hud-bottom-right">
+      <div id="controls-hint">
+        <p>W A S D - MOVE</p>
+        <p>SHIFT - RUN</p>
+        <p>SPACE - JUMP</p>
+        <p>CTRL - CROUCH</p>
+        <p>MOUSE - CAMERA</p>
+        <p>ESC - RELEASE MOUSE</p>
+      </div>
+    </div>
+
   </div>
 
+  <!-- CROSSHAIR -->
   <div id="crosshair"></div>
 
-  <div id="toast">
-    Click the world to capture your mouse
-  </div>
+  <!-- NOTIFICATION -->
+  <div id="toast"></div>
 
-  <!-- FIXED MAIN SCRIPT PATH -->
+  <!-- GAME SCRIPT -->
   <script type="module" src="./main.js"></script>
 
 </body>
