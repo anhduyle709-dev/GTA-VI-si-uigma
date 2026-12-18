@@ -50,8 +50,13 @@ buildIsland(scene);
 
 // PLAYER
 const player = new Player(scene);
+import { getTerrainHeight } from './world.js';
 player.group.position.set(0, 0, 0);
-
+player.group.position.set(
+  0,
+  getTerrainHeight(0, 0) + 0.2,
+  0
+);
 // INPUT
 const keys = {};
 
